@@ -5,6 +5,8 @@
 	var/judo_tier_timer = null
 	var/grabbed_mob = null
 	var/grabbed_timer = null
+	var/gb_progress = ""
+	var/obj/screen/judo_tier_hud/tier_hud = null
 
 /datum/component/judo_state/Initialize()
 	. = ..()
@@ -26,6 +28,13 @@
 
 /datum/component/judo_state/proc/set_tier(value)
 	judo_tier = value
+	if(parent && ishuman(parent))
+		var/mob/living/carbon/human/H = parent
+		if(H.client)
+			if(!tier_hud)
+				tier_hud = new()
+				H.client.screen += tier_hud
+			tier_hud.update_tier(value)
 
 /datum/component/judo_state/proc/get_flow()
 	return judo_flow
@@ -52,3 +61,4 @@
 
 /datum/component/judo_state
 	var/has_twisted = FALSE
+

@@ -1,11 +1,15 @@
 #define THROW_COMBO "GD"
 #define SPIN_COMBO "GGD"
-#define WHEELTHROW_COMBO "GDH"
+#define WHIRL_COMBO "GEGE"
+
 #define GROUND_COMBO "GG"
-#define TWIST_COMBO "GD"
-#define GB_SEGMENT_1 "EDEG"
-#define GB_SEGMENT_2 "DDGE"
-#define GB_SEGMENT_3 "DDGE"
+#define KNEE_STRIKE_COMBO "GD"
+#define KNEE_BAR_COMBO "GH"
+#define FISTING_COMBO "GEGH"
+
+#define GB_SEG_1 "EDEG"
+#define GB_SEG_2 "DDGE"
+#define GB_SEG_3 "DDGH"
 
 /datum/martial_art/judo
 	name = "corporate judo"
@@ -13,7 +17,7 @@
 	help_verb = "Remember the basics of judo"
 	smashes_tables = FALSE
 	display_combos = TRUE
-	max_streak_length = 12
+	max_streak_length = 10
 	combo_timer = 5 SECONDS
 	grab_escape_chance_modifier = -10
 
@@ -43,7 +47,7 @@
 	to_chat(holder, span_warning("Your hands are rejecting the [equipped_item] against your will!"))
 	holder.dropItemToGround(equipped_item)
 
-//ИНТЕНТЫ
+// ==================== ИНТЕНТЫ ====================
 
 /datum/martial_art/judo/harm_act(mob/living/attacker, mob/living/defender)
 	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
@@ -51,12 +55,19 @@
 		return MARTIAL_ATTACK_FAIL
 
 	if(state.grabbed_mob == defender)
-		if(state.get_tier() >= 1)
-			add_to_streak("H", defender)
-			if(findtext(streak, TWIST_COMBO))
-				reset_streak()
-				return twist(attacker, defender)
-		return ground_harm(attacker, defender)
+		if(state.has_twisted)
+			to_chat(attacker, span_warning("Already twisted [defender]!"))
+			return FALSE
+		return twist(attacker, defender)
+
+	// Сбиваем с ног если стаггеред
+	if(defender.has_status_effect(/datum/status_effect/staggered) && attacker.body_position == LYING_DOWN)
+		defender.Knockdown(3 SECONDS)
+		defender.apply_damage(10, BRUTE)
+		defender.remove_status_effect(/datum/status_effect/staggered)
+		to_chat(attacker, span_danger("You take down [defender]!"))
+		reset_streak()
+		return MARTIAL_ATTACK_SUCCESS
 
 	if(defender.check_block(attacker, 10, attacker.name, UNARMED_ATTACK))
 		return MARTIAL_ATTACK_FAIL
@@ -78,7 +89,7 @@
 		attacker,
 	)
 	to_chat(attacker, span_danger("You [picked_hit_type] [defender]!"))
-	log_combat(attacker, defender, "([picked_hit_type]'d)([src])")
+	log_combat(attacker, defender, "attacked ([picked_hit_type]'d)(judo)")
 	return MARTIAL_ATTACK_SUCCESS
 
 /datum/martial_art/judo/disarm_act(mob/living/attacker, mob/living/defender)
@@ -86,15 +97,16 @@
 	if(!state)
 		return MARTIAL_ATTACK_FAIL
 
-	if(defender.check_block(attacker, 0, attacker.name, UNARMED_ATTACK))
-		return MARTIAL_ATTACK_FAIL
-
 	add_to_streak("D", defender)
 	if(check_streak(attacker, defender))
 		return MARTIAL_ATTACK_SUCCESS
 
+	if(defender.check_block(attacker, 0, attacker.name, UNARMED_ATTACK))
+		return MARTIAL_ATTACK_FAIL
+
 	if(attacker == defender)
 		return MARTIAL_ATTACK_FAIL
+
 	return MARTIAL_ATTACK_INVALID
 
 /datum/martial_art/judo/grab_act(mob/living/attacker, mob/living/defender)
@@ -108,31 +120,31 @@
 	if(defender.check_block(attacker, 0, attacker.name, UNARMED_ATTACK))
 		return MARTIAL_ATTACK_FAIL
 
-	if(state.grabbed_mob)
-		return MARTIAL_ATTACK_INVALID
-
-	// Оба лежат — партер
-	if(attacker.body_position == LYING_DOWN && defender.body_position == LYING_DOWN)
-		add_to_streak("G", defender)
-		if(check_streak(attacker, defender))
-			return MARTIAL_ATTACK_SUCCESS
-		defender.apply_damage(5, STAMINA)
-		return MARTIAL_ATTACK_SUCCESS
-
-	// Атакующий лежит, цель стоит
-	if(attacker.body_position == LYING_DOWN)
-		if(attacker.grab_state == GRAB_PASSIVE)
-			defender.grabbedby(attacker, TRUE)
-			return MARTIAL_ATTACK_SUCCESS
-		else if(attacker.grab_state == GRAB_AGGRESSIVE)
-			defender.Knockdown(3 SECONDS)
-			return MARTIAL_ATTACK_SUCCESS
-		return MARTIAL_ATTACK_SUCCESS
-
-	// Атакующий стоит
 	add_to_streak("G", defender)
 	if(check_streak(attacker, defender))
 		return MARTIAL_ATTACK_SUCCESS
+
+	if(state.grabbed_mob)
+		return MARTIAL_ATTACK_INVALID
+
+	// ПАРТЕР (оба лежат)
+	if(attacker.body_position == LYING_DOWN && defender.body_position == LYING_DOWN)
+		defender.apply_damage(5, STAMINA)
+		return MARTIAL_ATTACK_SUCCESS
+
+	// АТАКУЮЩИЙ ЛЕЖИТ, ЦЕЛЬ СТОИТ
+	if(attacker.body_position == LYING_DOWN)
+		if(defender.has_status_effect(/datum/status_effect/staggered))
+			defender.Knockdown(3 SECONDS)
+			defender.remove_status_effect(/datum/status_effect/staggered)
+			to_chat(attacker, span_danger("You drag [defender] down to the ground!"))
+			reset_streak()
+			return MARTIAL_ATTACK_SUCCESS
+		else
+			// Первый клик вешает стаггер
+			defender.apply_status_effect(/datum/status_effect/staggered)
+			to_chat(attacker, span_warning("You stagger [defender]! Any attack will bring them down."))
+			return MARTIAL_ATTACK_SUCCESS
 
 	return MARTIAL_ATTACK_INVALID
 
@@ -152,65 +164,134 @@
 	attacker.changeNext_move(CLICK_CD_MELEE / 4)
 	return MARTIAL_ATTACK_SUCCESS
 
-//ПРОВЕРКА КОМБО
+// ==================== ПРОВЕРКА КОМБО ====================
 
 /datum/martial_art/judo/proc/check_streak(mob/living/attacker, mob/living/defender)
 	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
 	if(!state)
 		return FALSE
 
-	// Golden Blast: сегмент 3
-	if(findtext(streak, GB_SEGMENT_1 + GB_SEGMENT_2 + GB_SEGMENT_3))
-		reset_streak()
-		return golden_blast_segment(attacker, defender, 3)
-
-	// Golden Blast: сегмент 2
-	if(findtext(streak, GB_SEGMENT_1 + GB_SEGMENT_2))
-		reset_streak()
-		return golden_blast_segment(attacker, defender, 2)
-
-	// Golden Blast: сегмент 1
-	if(findtext(streak, GB_SEGMENT_1))
-		reset_streak()
-		return golden_blast_segment(attacker, defender, 1)
-
-	// T2 партер: вывих
-	if(attacker.body_position == LYING_DOWN && defender.body_position == LYING_DOWN && findtext(streak, TWIST_COMBO))
-		if(state.get_tier() >= 1)
-			reset_streak()
-			return twist(attacker, defender)
-		else
-			reset_streak()
-			return FALSE
-
-	// T1 партер: захват
-	if(attacker.body_position == LYING_DOWN && defender.body_position == LYING_DOWN && findtext(streak, GROUND_COMBO))
-		reset_streak()
-		return ground(attacker, defender)
-
-	// T3 стойка
-	if(findtext(streak, WHEELTHROW_COMBO))
+	// === GOLDEN BLAST ===
+	if(findtext(streak, GB_SEG_3))
 		if(state.get_tier() >= 2)
 			reset_streak()
-			return wheelthrow(attacker, defender)
-
-	// T2 стойка
-	if(findtext(streak, SPIN_COMBO))
-		if(state.get_tier() >= 1)
-			reset_streak()
-			return Throw2(attacker, defender)
+			return golden_blast_3(attacker, defender)
 		else
 			reset_streak()
 			return FALSE
 
-	// T1 стойка
-	if(findtext(streak, THROW_COMBO))
+	if(findtext(streak, GB_SEG_2))
+		if(state.get_tier() >= 1)
+			reset_streak()
+			return golden_blast_2(attacker, defender)
+		else
+			reset_streak()
+			return FALSE
+
+	if(findtext(streak, GB_SEG_1))
 		reset_streak()
-		return Throw(attacker, defender)
+		return golden_blast_1(attacker, defender)
+
+	// === СТОЙКА ===
+	if(attacker.body_position == STANDING_UP)
+		if(streak == WHIRL_COMBO)
+			if(state.get_tier() >= 2)
+				reset_streak()
+				return whirl(attacker, defender)
+			else
+				reset_streak()
+				return FALSE
+
+		if(streak == SPIN_COMBO)
+			if(state.get_tier() >= 1)
+				reset_streak()
+				return Throw2(attacker, defender)
+			else
+				reset_streak()
+				return FALSE
+
+		if(streak == THROW_COMBO)
+			reset_streak()
+			return Throw(attacker, defender)
+
+	// === ПАРТЕР ===
+	if(attacker.body_position == LYING_DOWN && defender.body_position == LYING_DOWN)
+		if(streak == FISTING_COMBO)
+			if(state.get_tier() >= 2)
+				reset_streak()
+				return fisting(attacker, defender)
+			else
+				reset_streak()
+				return FALSE
+
+		if(streak == "GD")
+			if(state.get_tier() >= 1)
+				reset_streak()
+				return knee_strike(attacker, defender)
+			else
+				reset_streak()
+				return FALSE
+
+		if(streak == "GH")
+			if(state.get_tier() >= 1)
+				reset_streak()
+				return kneebar(attacker, defender)
+			else
+				reset_streak()
+				return FALSE
+
+		if(streak == "GG")
+			reset_streak()
+			return ground(attacker, defender)
 
 	return FALSE
 
-//СТОЙКА
+// ==================== GOLDEN BLAST ЭФФЕКТЫ ====================
+
+/datum/martial_art/judo/proc/golden_blast_1(mob/living/attacker, mob/living/defender)
+	defender.Stun(3 SECONDS)
+	defender.apply_damage(20, STAMINA)
+	to_chat(attacker, span_notice("GB1: control initiated"))
+	do_sparks(5, FALSE, defender)
+	defender.SpinAnimation(10, 1)
+	defender.set_confusion(7 SECONDS)
+	log_combat(attacker, defender, "golden blast1 ([src])")
+
+	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
+	state.set_tier(1)
+	state.refresh_timer(attacker, src)
+	return TRUE
+
+/datum/martial_art/judo/proc/golden_blast_2(mob/living/attacker, mob/living/defender)
+	defender.Paralyze(3 SECONDS)
+	defender.apply_damage(35, STAMINA)
+	to_chat(attacker, span_notice("GB2: control intensified"))
+	do_sparks(5, FALSE, defender)
+	defender.SpinAnimation(10, 1)
+	defender.set_confusion(7 SECONDS)
+	log_combat(attacker, defender, "golden blast2 ([src])")
+
+	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
+	state.set_tier(2)
+	state.refresh_timer(attacker, src)
+	return TRUE
+
+/datum/martial_art/judo/proc/golden_blast_3(mob/living/attacker, mob/living/defender)
+	defender.apply_damage(150, STAMINA)
+	do_sparks(5, FALSE, defender)
+	defender.SpinAnimation(10, 1)
+	defender.Knockdown(30 SECONDS)
+	defender.set_confusion(30 SECONDS)
+	to_chat(attacker, span_notice("GB3: finisher"))
+	attacker.say("GOLDEN BLAST!")
+	log_combat(attacker, defender, "golden blast3 ([src])")
+
+	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
+	state.set_tier(3)
+	state.refresh_timer(attacker, src)
+	return TRUE
+
+// ==================== СТОЙКА ====================
 
 /datum/martial_art/judo/proc/Throw(mob/living/attacker, mob/living/defender)
 	if(defender.body_position != STANDING_UP)
@@ -239,7 +320,7 @@
 		defender.dir = turn(defender.dir, 180)
 
 	defender.Knockdown(5 SECONDS)
-	log_combat(attacker, defender, "slammed ([src])")
+	log_combat(attacker, defender, "slammed (Judo)")
 
 	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
 	if(!state)
@@ -249,7 +330,6 @@
 	return TRUE
 
 /datum/martial_art/judo/proc/Throw2(mob/living/attacker, mob/living/defender)
-	// цель стоит
 	if(defender.body_position != LYING_DOWN)
 		var/turf/behind_attacker = get_step(attacker, turn(attacker.dir, 180))
 		var/turf/target_turf = defender.loc
@@ -276,7 +356,7 @@
 
 		defender.Paralyze(7 SECONDS)
 		defender.Knockdown(7 SECONDS)
-		log_combat(attacker, defender, "slammed T2 ([src])")
+		log_combat(attacker, defender, "slammed T2 (Judo)")
 
 		var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
 		if(!state)
@@ -285,7 +365,6 @@
 		state.refresh_timer(attacker, src)
 		return TRUE
 
-	// цель лежит
 	else
 		attacker.do_attack_animation(defender)
 		playsound(attacker, 'sound/items/weapons/slam.ogg', 50, TRUE, -1)
@@ -294,10 +373,10 @@
 		defender.SpinAnimation(10, 1)
 		defender.dir = turn(defender.dir, 180)
 
-		defender.apply_damage(45, STAMINA)
+		defender.apply_damage(30, STAMINA)
 		defender.Paralyze(7 SECONDS)
 		defender.Knockdown(7 SECONDS)
-		log_combat(attacker, defender, "T2 ground strike ([src])")
+		log_combat(attacker, defender, "T2 ground strike (Judo)")
 
 		var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
 		if(!state)
@@ -306,25 +385,58 @@
 		state.refresh_timer(attacker, src)
 		return TRUE
 
-/datum/martial_art/judo/proc/wheelthrow(mob/living/attacker, mob/living/defender)
-	if(attacker.body_position != LYING_DOWN)
-		playsound(get_turf(attacker), 'sound/effects/magic/tail_swing.ogg', 40, TRUE)
-		defender.SpinAnimation(10, 1)
-	else
-		playsound(get_turf(attacker), 'sound/items/weapons/slam.ogg', 40, TRUE)
-
-	defender.apply_damage(120, STAMINA)
-	defender.Knockdown(15 SECONDS)
-	defender.set_confusion(10 SECONDS)
-	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
-	if(!state)
+/datum/martial_art/judo/proc/whirl(mob/living/attacker, mob/living/defender)
+	if(attacker.body_position != STANDING_UP)
 		return FALSE
-	state.set_tier(2)
-	state.refresh_timer(attacker, src)
-	log_combat(attacker, defender, "wheel throw / floor pin ([src])")
+
+	attacker.visible_message(span_danger("[attacker] grabs [defender] and starts spinning!"), \
+	span_userdanger("[attacker] spins you!"), span_hear("You hear the sound of swirling air!"), null, attacker)
+	to_chat(attacker, span_danger("You whirl [defender]!"))
+	attacker.emote("scream")
+
+	attacker.start_pulling(defender)
+	defender.Stun(3 SECONDS)
+
+	for (var/i in 1 to 8)
+		if (QDELETED(attacker) || QDELETED(defender) || get_dist(attacker, defender) > 1)
+			to_chat(attacker, span_warning("You loose [defender]!"))
+			attacker.stop_pulling()
+			return FALSE
+
+		attacker.setDir(turn(attacker.dir, 90))
+		var/turf/T = get_step(attacker, attacker.dir)
+		var/turf/S = defender.loc
+		var/direction = get_dir(defender, attacker)
+
+		if ((S && isturf(S) && S.Exit(defender, direction)) && (T && isturf(T) && T.Enter(attacker)))
+			defender.forceMove(T)
+			defender.setDir(direction)
+
+		sleep(0.4)
+
+	if (attacker && defender)
+		attacker.stop_pulling()
+		defender.forceMove(attacker.loc)
+		attacker.visible_message(span_danger("[attacker] throws [defender]!"), \
+						span_userdanger("You were thrown!"), span_hear("You hear a loud crash!"), null, attacker)
+		to_chat(attacker, span_danger("You throw [defender]!"))
+		playsound(attacker.loc, 'sound/items/weapons/slam.ogg', 50, TRUE)
+
+		var/turf/T = get_edge_target_turf(attacker, attacker.dir)
+		if (T && isturf(T))
+			if (!IS_UNCONSCIOUS_OR_CRIT(defender))
+				defender.emote("scream")
+			defender.throw_at(T, 4, 3, attacker, TRUE, TRUE, callback = CALLBACK(defender, TYPE_PROC_REF(/mob/living, Paralyze), 20))
+			defender.apply_damage(90, STAMINA)
+			log_combat(attacker, defender, "whirled (Judo)")
+
+	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
+	if(state)
+		state.set_tier(3)
+		state.refresh_timer(attacker, src)
 	return TRUE
 
-//ПАРТЕР
+// ==================== ПАРТЕР ====================
 
 /datum/martial_art/judo/proc/ground(mob/living/attacker, mob/living/defender)
 	if(attacker.body_position != LYING_DOWN || defender.body_position != LYING_DOWN)
@@ -334,62 +446,43 @@
 	if(!state || state.grabbed_mob)
 		return FALSE
 
+	attacker.visible_message(span_danger("[attacker] starts to grapple [defender]!"), span_notice("You start to grapple [defender]..."))
+	if(!do_after(attacker, 1 SECONDS, target = defender))
+		to_chat(attacker, span_warning("Your grapple was interrupted!"))
+		return FALSE
+
 	state.grabbed_mob = defender
 	state.has_twisted = FALSE
-	attacker.do_attack_animation(defender)
-	to_chat(attacker, span_danger("Вы захватываете [defender]! Используйте Harm для вывиха."))
 	attacker.Immobilize(5 SECONDS)
-	defender.Immobilize(5 SECONDS)
-	defender.drop_all_held_items()
-	defender.apply_damage(10, STAMINA)
 
-	state.grabbed_timer = addtimer(CALLBACK(src, PROC_REF(end_ground), attacker, defender), 5 SECONDS, TIMER_UNIQUE | TIMER_STOPPABLE)
-	addtimer(CALLBACK(src, PROC_REF(ground_tick), attacker, defender), 1 SECONDS, TIMER_UNIQUE | TIMER_STOPPABLE)
+	// ВМЕСТО Paralyze(5 SECONDS) используем Knockdown
+	defender.Knockdown(5 SECONDS)
+
+	defender.drop_all_held_items()
+	to_chat(attacker, span_danger("You have [defender] in a hold! Use Harm to twist their arm, or wait to exhaust them."))
+
+	for (var/i in 1 to 5)
+		if (state.grabbed_mob != defender)
+			break
+
+		if (!do_after(attacker, 1 SECONDS, target = defender))
+			to_chat(attacker, span_warning("Your hold on [defender] was broken!"))
+			end_ground(attacker, defender)
+			// ВАЖНО: обновляем Knockdown, чтобы он не встал сразу после прерывания
+			defender.Knockdown(3 SECONDS)
+			return FALSE
+
+		defender.apply_damage(10, STAMINA)
+		to_chat(attacker, span_notice("You continue to exhaust [defender]."))
+
+	if (state.grabbed_mob == defender)
+		to_chat(attacker, span_danger("You have fully exhausted [defender]!"))
+		end_ground(attacker, defender)
+
+	defender.Knockdown(3 SECONDS)
 
 	state.set_tier(1)
 	state.refresh_timer(attacker, src)
-	return TRUE
-
-/datum/martial_art/judo/proc/ground_tick(mob/living/attacker, mob/living/defender)
-	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
-	if(!state || state.grabbed_mob != defender)
-		return
-	if(defender.body_position != LYING_DOWN)
-		end_ground(attacker, defender)
-		return
-	if(attacker.body_position != LYING_DOWN)
-		end_ground(attacker, defender)
-		return
-	if(!attacker.Adjacent(defender))
-		end_ground(attacker, defender)
-		return
-
-	defender.apply_damage(15, STAMINA)
-	attacker.Immobilize(1 SECONDS)
-	defender.Immobilize(1 SECONDS)
-	addtimer(CALLBACK(src, PROC_REF(ground_tick), attacker, defender), 1 SECONDS, TIMER_UNIQUE | TIMER_STOPPABLE)
-
-/datum/martial_art/judo/proc/ground_harm(mob/living/attacker, mob/living/defender)
-	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
-	if(!state || state.grabbed_mob != defender)
-		return FALSE
-	if(state.has_twisted)
-		to_chat(attacker, "уже вывихнута")
-		return FALSE
-	state.has_twisted = TRUE
-
-	var/obj/item/bodypart/arm = pick(list(
-		defender.get_bodypart(BODY_ZONE_L_ARM),
-		defender.get_bodypart(BODY_ZONE_R_ARM)
-	))
-	if(!arm)
-		return FALSE
-
-	attacker.do_attack_animation(defender)
-	defender.apply_damage(25, BRUTE, arm.body_zone)
-	defender.apply_damage(30, STAMINA)
-	defender.Paralyze(5 SECONDS)
-	end_ground(attacker, defender)
 	return TRUE
 
 /datum/martial_art/judo/proc/twist(mob/living/attacker, mob/living/defender)
@@ -406,11 +499,99 @@
 
 	attacker.do_attack_animation(defender)
 	defender.apply_damage(25, BRUTE, arm.body_zone)
-	defender.apply_damage(30, STAMINA)
+	defender.apply_damage(20, STAMINA)
 	defender.Paralyze(5 SECONDS)
+
+	state.has_twisted = TRUE
+	end_ground(attacker, defender)
+	reset_streak()
+	state.set_tier(1)
+	state.refresh_timer(attacker, src)
+	return TRUE
+
+/datum/martial_art/judo/proc/knee_strike(mob/living/attacker, mob/living/defender)
+	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
+	if(!state)
+		return FALSE
+	if(attacker.body_position != LYING_DOWN || defender.body_position != LYING_DOWN)
+		return FALSE
+
+	attacker.set_body_position(STANDING_UP)
+	attacker.transform = null
+	attacker.emote("jump")
+	attacker.do_attack_animation(defender)
+	defender.apply_damage(20, BRUTE)
+	defender.apply_damage(30, STAMINA)
+	defender.Paralyze(3 SECONDS)
+
+	attacker.visible_message(
+		span_danger("[attacker] drives a knee into [defender] while getting up!"),
+		span_userdanger("[attacker] drives a knee into you!"),
+		span_hear("You hear a sickening sound of flesh hitting flesh!"),
+		COMBAT_MESSAGE_RANGE,
+		attacker
+	)
+	to_chat(attacker, span_danger("You drive a knee into [defender]!"))
+
 	end_ground(attacker, defender)
 	state.set_tier(2)
 	state.refresh_timer(attacker, src)
+	playsound(attacker, 'sound/effects/hit_punch.ogg', 50, TRUE, -1)
+	return TRUE
+
+/datum/martial_art/judo/proc/kneebar(mob/living/attacker, mob/living/defender)
+	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
+	if(!state)
+		return FALSE
+	if(attacker.body_position != LYING_DOWN || defender.body_position != LYING_DOWN)
+		return FALSE
+
+	to_chat(attacker, span_notice("You start to maneuver into a kneebar..."))
+
+	for (var/i in 1 to 3)
+		if(!do_after(attacker, 1.5 SECONDS, target = defender))
+			to_chat(attacker, span_warning("Your kneebar attempt failed!"))
+			return FALSE
+		to_chat(attacker, span_notice("Step [i]/3: You apply pressure to the leg..."))
+
+	var/obj/item/bodypart/leg = pick(list(
+		defender.get_bodypart(BODY_ZONE_L_LEG),
+		defender.get_bodypart(BODY_ZONE_R_LEG)
+	))
+	if(!leg)
+		return FALSE
+
+	attacker.do_attack_animation(defender)
+	defender.apply_damage(20, BRUTE, leg.body_zone)
+	defender.apply_damage(30, STAMINA)
+	defender.Knockdown(10 SECONDS)
+	attacker.visible_message(span_danger("[attacker] locks [defender]'s leg in a kneebar!"), span_userdanger("[attacker] locks your leg in a kneebar!"))
+
+	end_ground(attacker, defender)
+	state.set_tier(2)
+	state.refresh_timer(attacker, src)
+	playsound(attacker, 'sound/effects/hit_kick.ogg', 50, TRUE, -1)
+	return TRUE
+
+/datum/martial_art/judo/proc/fisting(mob/living/attacker, mob/living/defender)
+	var/datum/component/judo_state/state = attacker.GetComponent(/datum/component/judo_state)
+	if(!state)
+		return FALSE
+
+	defender.forceMove(attacker.loc)
+	attacker.do_attack_animation(defender)
+	attacker.say("Your ass is mine!")
+	to_chat(attacker, span_danger("You have fisted [defender]!"))
+	to_chat(defender, span_userdanger("You feel a painful sensation as [attacker] fisted you!"))
+	defender.apply_damage(6, STAMINA)
+	attacker.set_body_position(STANDING_UP)
+	attacker.transform = null // СБРОС ПОВОРОТА
+	attacker.emote("jump")
+	defender.apply_damage(20, BRUTE)
+	end_ground(attacker, defender)
+	state.set_tier(3)
+	state.refresh_timer(attacker, src)
+	playsound(attacker, 'sound/items/weapons/thudswoosh.ogg', 50, TRUE, -1) // Более подходящий звук
 	return TRUE
 
 /datum/martial_art/judo/proc/end_ground(mob/living/attacker, mob/living/defender)
@@ -422,42 +603,13 @@
 	attacker.SetImmobilized(0)
 	defender.SetImmobilized(0)
 
-//Голденбласт
-/datum/martial_art/judo/proc/golden_blast_segment(mob/living/attacker, mob/living/defender, segment)
-	switch(segment)
-		if(1)
-			defender.Stun(2 SECONDS)
-			defender.apply_damage(30, STAMINA)
-			to_chat(attacker, span_notice("GB1: control initiated")) //тест
-			do_sparks(5, FALSE, defender)
-			defender.SpinAnimation(10, 1)
-			defender.set_confusion(5 SECONDS)
-			log_combat(attacker, defender, "golden blast1 ([src])")
-		if(2)
-			defender.Paralyze(3 SECONDS)
-			defender.apply_damage(30, STAMINA)
-			to_chat(attacker, span_notice("GB2: control intensified")) //тест
-			do_sparks(5, FALSE, defender)
-			defender.SpinAnimation(10, 1)
-			defender.set_confusion(5 SECONDS)
-			log_combat(attacker, defender, "golden blast2 ([src])")
-		if(3)
-			defender.Paralyze(5 SECONDS)
-			defender.apply_damage(200, STAMINA)
-			do_sparks(5, FALSE, defender)
-			defender.SpinAnimation(10, 1)
-			defender.Knockdown(30 SECONDS)
-			defender.set_confusion(30 SECONDS)
-			to_chat(attacker, span_notice("GB3: finisher")) //тест
-			attacker.say("GOLDEN BLAST!")
-			log_combat(attacker, defender, "golden blast3 ([src])")
-	return TRUE
-
 #undef THROW_COMBO
 #undef SPIN_COMBO
-#undef WHEELTHROW_COMBO
 #undef GROUND_COMBO
-#undef TWIST_COMBO
-#undef GB_SEGMENT_1
-#undef GB_SEGMENT_2
-#undef GB_SEGMENT_3
+#undef KNEE_STRIKE_COMBO
+#undef KNEE_BAR_COMBO
+#undef WHIRL_COMBO
+#undef FISTING_COMBO
+#undef GB_SEG_1
+#undef GB_SEG_2
+#undef GB_SEG_3
