@@ -94,7 +94,7 @@
 	if(prob(EFFECT_PROB_VERYLOW * malf_chance))
 		machine.visible_message(span_danger("[machine] malfunctions, melting [exp_on] and leaking radiation!"))
 		playsound(machine, 'sound/effects/supermatter.ogg', 50, TRUE, -3)
-		radiation_pulse(machine, max_range = 6, threshold = 0.3)
+		radiation_pulse(machine, max_range = 6, threshold = 0.3, can_propogate = TRUE)
 		QDEL_NULL(machine.loaded_item)
 
 	else if(prob(EFFECT_PROB_LOW * malf_chance))
@@ -346,7 +346,7 @@
 	machine.show_start_message(final_message, start_message_type)
 	playsound(machine, 'sound/effects/supermatter.ogg', 50, 3, -1)
 
-	var/obj/item/relic/loaded_artifact = machine.loaded_item
+	var/obj/item/assembly/relic/loaded_artifact = machine.loaded_item
 	if(loaded_artifact)
 		loaded_artifact.reveal()
 		machine.investigate_log("Experimentor has revealed a relic with [span_danger("[loaded_artifact.hidden_power]")] effect.", INVESTIGATE_EXPERIMENTOR)

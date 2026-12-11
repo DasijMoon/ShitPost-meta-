@@ -8,20 +8,18 @@
 		return TRUE
 
 	var/to_pay = entry_fee - already_paid
-	var/datum/metacoin_shop_controller/shop = get_metacoin_controller()
-	if(!shop)
-		to_chat(player, span_warning("Metacoin subsystem is unavailable."))
-		return FALSE
-
-	var/list/take_result = shop.take_metacoins(player.ckey, to_pay)
+	var/datum/metacoins_controller/controller = get_metacoins_controller()
+	var/list/take_result = controller.take_metacoins(player.ckey, to_pay)
 	if(!take_result["ok"])
-		switch(take_result["error"])
-			if("not_enough")
-				to_chat(player, span_warning("Not enough metacoins for entry fee ([entry_fee])."))
-			if("db_unavailable", "db_failed")
-				to_chat(player, span_warning("Metacoin database is unavailable."))
-			else
-				to_chat(player, span_warning("Failed to pay lobby entry fee."))
+		var/static/list/error_messages = list(
+			"db_unavailable" = "Metacoin database is unavailable.",
+			"db_failed" = "Metacoin database is unavailable.",
+		)
+		var/error = take_result["error"]
+		var/message = error_messages[error] || "Failed to pay lobby entry fee."
+		if(error == "not_enough")
+			message = "Not enough metacoins for entry fee ([entry_fee])."
+		to_chat(player, span_warning(message))
 		return FALSE
 
 	fees_paid[player.ckey] = already_paid + to_pay
@@ -38,19 +36,21 @@
 	if(paid_amount <= 0)
 		fees_paid -= target_ckey
 		return TRUE
-
-	var/datum/metacoin_shop_controller/shop = get_metacoin_controller()
-	if(!shop || !shop.add_metacoins(target_ckey, paid_amount))
-		log_game("Deathmatch lobby [host] failed to refund [paid_amount] metacoins to [target_ckey].")
-		return FALSE
+	// plain values, destroy refunds too so the lobby may be gone when the query wakes up
+	INVOKE_ASYNC(get_metacoins_controller(), TYPE_PROC_REF(/datum/metacoins_controller, refund_deathmatch_fee), target_ckey, paid_amount, reason)
 
 	prize_pool = max(prize_pool - paid_amount, 0)
 	fees_paid -= target_ckey
+	return TRUE
+
+/// Gives a deathmatch entry fee back and tells the player, async since the query can sleep
+/datum/metacoins_controller/proc/refund_deathmatch_fee(target_ckey, paid_amount, reason)
+	if(!add_metacoins(target_ckey, paid_amount))
+		return
 
 	var/mob/player_mob = get_mob_by_ckey(target_ckey)
 	if(player_mob)
 		to_chat(player_mob, span_notice("Entry fee refunded: [paid_amount] metacoins. [reason]"))
-	return TRUE
 
 /// Pays prize pool to winner. If payout fails, tries to refund everyone.
 /datum/deathmatch_lobby/proc/pay_pool(winner_ckey, mob/winner)
@@ -59,26 +59,25 @@
 
 	var/payout_amount = prize_pool
 	var/list/paid_snapshot = fees_paid?.Copy() || list()
-	var/datum/metacoin_shop_controller/shop = get_metacoin_controller()
+	var/datum/metacoins_controller/wallet = get_metacoins_controller()
+	// plain values, end_game() deletes the lobby right after this
+	INVOKE_ASYNC(wallet, TYPE_PROC_REF(/datum/metacoins_controller, pay_deathmatch_pool), winner_ckey, winner ? winner.real_name : winner_ckey, payout_amount, paid_snapshot, players + observers)
+	prize_pool = 0
+	fees_paid = list()
 
-	if(winner_ckey && shop?.add_metacoins(winner_ckey, payout_amount))
-		announce(span_boldnicegreen("[winner ? winner.real_name : winner_ckey] received [payout_amount] metacoins from the prize pool."))
-		if(winner)
-			to_chat(winner, span_boldnicegreen("You won [payout_amount] metacoins from this deathmatch prize pool."))
-		log_game("Deathmatch lobby [host] paid [payout_amount] metacoins to [winner_ckey].")
-		prize_pool = 0
-		fees_paid = list()
-		return
-
-	var/payout_target = winner_ckey || "no winner"
-	log_game("Deathmatch lobby [host] failed to pay prize pool [payout_amount] to [payout_target], trying refunds.")
-	if(shop)
+/// Pays the deathmatch prize pool to the winner or refunds every entry fee if that fails, async since the queries can sleep
+/datum/metacoins_controller/proc/pay_deathmatch_pool(winner_ckey, winner_name, payout_amount, list/paid_snapshot, list/audience_ckeys)
+	var/announcement
+	if(winner_ckey && add_metacoins(winner_ckey, payout_amount))
+		announcement = span_boldnicegreen("[winner_name] received [payout_amount] metacoins from the prize pool.")
+		to_chat(get_mob_by_ckey(winner_ckey), span_boldnicegreen("You won [payout_amount] metacoins from this deathmatch prize pool."))
+	else
 		for(var/paid_ckey in paid_snapshot)
 			var/paid_amount = paid_snapshot[paid_ckey] || 0
 			if(paid_amount <= 0)
 				continue
-			shop.add_metacoins(paid_ckey, paid_amount)
+			add_metacoins(paid_ckey, paid_amount)
+		announcement = span_warning("Prize payout failed, entry fees were refunded when possible.")
 
-	announce(span_warning("Prize payout failed, entry fees were refunded when possible."))
-	prize_pool = 0
-	fees_paid = list()
+	for(var/audience_ckey in audience_ckeys)
+		to_chat(get_mob_by_ckey(audience_ckey), announcement)

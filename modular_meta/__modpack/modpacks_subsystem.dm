@@ -1,9 +1,6 @@
-#define INIT_ORDER_MODPACKS 84
-
 // Subsystem of modpacks
 SUBSYSTEM_DEF(modpacks)
 	name = "Modpacks"
-	init_order = INIT_ORDER_MODPACKS
 	ss_flags = SS_NO_FIRE
 	var/list/loaded_modpacks = list()
 
@@ -31,24 +28,14 @@ SUBSYSTEM_DEF(modpacks)
 
 	return SS_INIT_SUCCESS
 
-/client/verb/modpacks_list()
-	set name = "Modpacks List"
-	set category = "OOC"
-
+GAME_VERB(/client, modpacks_list, "Modpacks List", "OOC")
 	if(!GLOB.modpacks_tgui)
 		GLOB.modpacks_tgui = new /datum/modpack()
 
 	GLOB.modpacks_tgui.ui_interact(mob)
 
-//Show modpacks button on lobby screen
-//ORIGINAL FILE: code/_onclick/hud/new_player.dm
-/atom/movable/screen/lobby/button/bottom/poll
-	icon = 'modular_meta/__modpack/mods_button.dmi'
-	name = "View Loaded Modpacks"
-	icon_state = "mods"
-	base_icon_state = "mods"
-	screen_loc = "TOP:-122,CENTER:-26"
-
-/atom/movable/screen/lobby/button/bottom/poll/Click(location, control, params)
-	. = ..()
-	usr.client?.modpacks_list()
+/datum/lobby_menu/on_message(type, payload, href_list)
+	if(type == "action" && payload["action"] == "modpacks")
+		client.modpacks_list()
+		return TRUE
+	return ..()

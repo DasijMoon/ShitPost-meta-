@@ -61,7 +61,7 @@
 
 /datum/heretic_knowledge/spell/opening_blast
 	name = "Wave Of Desperation"
-	desc = "Grants you Wave Of Desparation, a spell which can only be cast while restrained.<br>\
+	desc = "Grants you Wave Of Desperation, a spell which can only be cast while restrained.<br>\
 		It removes your restraints, repels and knocks down adjacent people, and applies the Mansus Grasp to everything nearby."
 	gain_text = "My shackles undone in dark fury, their feeble bindings crumble before my power."
 	required_atoms = list(
@@ -94,7 +94,7 @@
 	drafting_tier = 2
 
 /datum/heretic_knowledge/ether
-	name = "Ether Of The Newborn"
+	name = "Ether of the Newborn"
 	desc = "Brews a single use potion.<br>Imbibing it will restore you to full health and \
 		remove any sort of abnormality from your body (including diseases, traumas and implants) - \
 		however, you will lose consciousness for a full minute."
@@ -222,7 +222,12 @@
 	var/hypnosis_text = ""
 	for(var/obj/item/paper/paper in selected_atoms)
 		for(var/datum/paper_input/text as anything in paper.raw_text_inputs)
+			//MASSMETA EDIT CHANGE BEGIN (xss_hotfix)
+			/* ORIGINAL
 			hypnosis_text += "[STRIP_HTML_FULL(text.raw_text, MAX_MESSAGE_LEN)] "
+			*/
+			hypnosis_text += "[html_encode(STRIP_HTML_FULL(text.raw_text, MAX_MESSAGE_LEN))] " // an unclosed <img survives the tag strip, other hypnosis sources hand over encoded text too
+			//MASSMETA EDIT CHANGE END
 		paper.burn()
 		selected_atoms -= paper
 

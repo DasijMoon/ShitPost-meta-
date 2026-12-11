@@ -20,10 +20,12 @@
 #include "features\more_clothes\includes.dm"
 #include "features\hardsuits\includes.dm"
 #include "features\hookahs\includes.dm"
+#include "features\improvised_shells\includes.dm"
 #include "features\kvass_beverage\includes.dm"
 #include "features\kumiss_beverage\includes.dm"
 #include "features\oguzok_cook\includes.dm"
 #include "features\quirk_augmented\includes.dm"
+#include "features\quirk_bouncy\includes.dm"
 #include "features\meta_maps\includes.dme"
 #include "features\soviet_crate\includes.dm"
 #include "features\uplink_items\includes.dm"
@@ -53,11 +55,17 @@
 #include "features\ntts-nd-tg-tts\includes.dm"
 #include "features\meta_redesign\includes.dm"
 #include "features\holidays\includes.dm"
-#include "features\jukeboxes_music\code\music.dm"
+#include "features\jukeboxes_music\include.dm"
 #include "features\mentors\includes.dm"
 #include "features\arcades\includes.dm"
 #include "features\progressive_traitor\includes.dm"
+#include "features\communication_bans\includes.dm"
+#include "features\explosives_ban\includes.dm"
 #include "features\unmanned_vechicle\includes.dm"
+#include "features\title_screenz\includes.dm"
+#include "features\blooper\includes.dm"
+#include "features\_code_helpers\includes.dm"
+#include "features\hemag\includes.dm"
 
 /* --- Reverts --- */
 
@@ -71,6 +79,8 @@
 #include "reverts\nanomed\includes.dm"
 #include "reverts\satchels_back\includes.dm"
 #include "reverts\d_sword\includes.dm"
+#include "reverts\krav_maga\includes.dm"
+#include "reverts\kitsune\includes.dm"
 
 /* --- Tweaks --- */
 
@@ -79,6 +89,8 @@
 #include "tweaks\better_ui\includes.dm"
 #include "tweaks\del_required_experiments\includes.dm"
 #include "tweaks\fonts\includes.dm"
+#include "tweaks\force_say\includes.dm"
+#include "tweaks\runechat_icons\includes.dm"
 #include "tweaks\russian_translation\includes.dm"
 #include "tweaks\gases\includes.dm"
 #include "tweaks\heads_on_belts\includes.dm"

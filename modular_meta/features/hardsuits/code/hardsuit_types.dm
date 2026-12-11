@@ -240,19 +240,19 @@
 /////////////////////////////////// CAPTAIN /////////////////////////////////////////////
 
 /obj/item/clothing/head/helmet/space/hardsuit/swat/captain
-	name = "captain's SWAT helmet"
+	name = "magnate hardsuit helmet"
+	desc = "A tactical space helmet boasting better protection and a reasonable fashion sense."
 	icon_state = "capspace"
 	inhand_icon_state = null
-	desc = "A tactical MK.II SWAT helmet boasting better protection and a reasonable fashion sense."
 
 /obj/item/clothing/suit/space/hardsuit/swat/captain
-	name = "captain's SWAT suit"
-	desc = "A MK.II SWAT suit with streamlined joints and armor made out of superior materials, insulated against intense heat with the complementary gas mask. The most advanced tactical armor available. Usually reserved for heavy hitter corporate security, this one has a regal finish in Nanotrasen company colors. Better not let the assistants get a hold of it."
+	name = "magnate hardsuit"
+	desc = "A tactical hardsuit with streamlined joints and armor made out of superior materials, insulated against intense heat with the complementary gas mask. Best synergy of lightness and armour available. Usually reserved for central command officers, this one has a regal finish in Nanotrasen company colors. Better not let the assistants get a hold of it."
 	icon_state = "caparmor"
 	inhand_icon_state = "capspacesuit"
 	hardsuit_helmet_type = /obj/item/clothing/head/helmet/space/hardsuit/swat/captain
 	cell = /obj/item/stock_parts/power_store/cell/super
-	slowdown = 0.4
+	slowdown = 0.25
 
 /////////////////////////////////// CLOWN /////////////////////////////////////////////
 
@@ -381,15 +381,9 @@
 	hardsuit_type = "syndi"
 	armor_type = /datum/armor/hardsuit_syndi
 	on = TRUE
-	var/obj/item/clothing/suit/space/hardsuit/syndi/linkedsuit = null
 	actions_types = list(/datum/action/item_action/toggle_helmet_mode)
 	visor_flags_inv = HIDEMASK|HIDEEYES|HIDEFACE|HIDEFACIALHAIR|HIDESNOUT
 	visor_flags = STOPSPRESSUREDAMAGE
-
-/obj/item/clothing/head/helmet/space/hardsuit/syndi/Initialize(mapload)
-	. = ..()
-	if(istype(loc, /obj/item/clothing/suit/space/hardsuit/syndi))
-		linkedsuit = loc
 
 /obj/item/clothing/head/helmet/space/hardsuit/syndi/attack_self(mob/user) //Toggle Helmet
 	if(!isturf(user.loc))
@@ -426,6 +420,7 @@
 	update_item_action_buttons()
 
 /obj/item/clothing/head/helmet/space/hardsuit/syndi/proc/toggle_hardsuit_mode(mob/user) //Helmet Toggles Suit Mode
+	var/obj/item/clothing/suit/space/hardsuit/syndi/linkedsuit = suit
 	if(linkedsuit)
 		if(on)
 			linkedsuit.name = initial(linkedsuit.name)

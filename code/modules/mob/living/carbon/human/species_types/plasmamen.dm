@@ -11,8 +11,8 @@
 		TRAIT_NOBLOOD,
 		TRAIT_NO_DNA_COPY,
 		TRAIT_NO_PLASMA_TRANSFORM,
-		TRAIT_RADIMMUNE,
 		TRAIT_RESISTCOLD,
+		TRAIT_UNBOTHERED_BY_RADIATION,
 		TRAIT_UNHUSKABLE,
 	)
 
@@ -39,6 +39,10 @@
 		BODY_ZONE_L_LEG = /obj/item/bodypart/leg/left/plasmaman,
 		BODY_ZONE_R_LEG = /obj/item/bodypart/leg/right/plasmaman,
 		BODY_ZONE_CHEST = /obj/item/bodypart/chest/plasmaman,
+	)
+	survival_box_overrides = list(
+		SURVIVAL_INTERNALS_TYPE = /obj/item/tank/internals/plasmaman/belt,
+		SURVIVAL_MEDIPEN_TYPE = /obj/item/reagent_containers/hypospray/medipen,
 	)
 
 	// Body temperature for Plasmen is much lower human as they can handle colder environments
